@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 // import TesteGratisAlertDialog from '@/components/teste-gratis/TesteGratisAlertDialog';
 import { Button } from '@/components/ui/button';
@@ -46,6 +46,60 @@ export default function TesteGratis() {
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const turnstileRef = useRef<HTMLDivElement>(null);
+  const turnstileWidgetId = useRef<string | null>(null);
+  const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
+
+  const resetTurnstile = () => {
+    if (turnstileWidgetId.current && window.turnstile) {
+      window.turnstile.reset(turnstileWidgetId.current);
+    }
+    setTurnstileToken('');
+  };
+
+  useEffect(() => {
+    if (!turnstileSiteKey || !turnstileRef.current) {
+      return;
+    }
+
+    const renderWidget = () => {
+      if (!window.turnstile || !turnstileRef.current || turnstileWidgetId.current) {
+        return;
+      }
+      turnstileWidgetId.current = window.turnstile.render(turnstileRef.current, {
+        sitekey: turnstileSiteKey,
+        callback: (token: string) => setTurnstileToken(token),
+        'expired-callback': () => setTurnstileToken(''),
+        'error-callback': () => setTurnstileToken(''),
+      });
+    };
+
+    const scriptId = 'cf-turnstile-script';
+    let script = document.getElementById(scriptId) as HTMLScriptElement | null;
+    const onLoad = () => renderWidget();
+
+    if (window.turnstile) {
+      renderWidget();
+    } else if (!script) {
+      script = document.createElement('script');
+      script.id = scriptId;
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.addEventListener('load', onLoad);
+      document.body.appendChild(script);
+    } else {
+      script.addEventListener('load', onLoad);
+    }
+
+    return () => {
+      script?.removeEventListener('load', onLoad);
+      if (turnstileWidgetId.current && window.turnstile) {
+        window.turnstile.remove(turnstileWidgetId.current);
+        turnstileWidgetId.current = null;
+      }
+    };
+  }, [turnstileSiteKey]);
 
   // --- Etapa 2 / criação automática de domínio (desativado — reativar no futuro) ---
   // const [idCliente, setIdCliente] = useState<number | null>(null);
@@ -126,11 +180,22 @@ export default function TesteGratis() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setLoading(true);
     setError('');
 
+    if (!turnstileToken) {
+      setError('Confirme que você não é um robô.');
+      return;
+    }
+
+    const companyWebsite = String(new FormData(event.currentTarget).get('company_website') || '');
+    setLoading(true);
+
     try {
-      const response = await submitTesteGratis(form);
+      const response = await submitTesteGratis({
+        ...form,
+        cf_turnstile_response: turnstileToken,
+        company_website: companyWebsite,
+      });
       const clienteId = response.id_cliente ?? response.data?.id_cliente;
 
       if (response.status && clienteId) {
@@ -149,8 +214,14 @@ export default function TesteGratis() {
       }
 
       setError('Ocorreu um erro ao enviar o cadastro. Tente novamente.');
-    } catch {
-      setError('Ocorreu um erro ao enviar o cadastro. Tente novamente.');
+      resetTurnstile();
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Ocorreu um erro ao enviar o cadastro. Tente novamente.';
+      setError(message);
+      resetTurnstile();
     } finally {
       setLoading(false);
     }
@@ -291,7 +362,7 @@ export default function TesteGratis() {
             </div>
 
             <div className="bg-white p-6 md:w-3/5 md:rounded-r-2xl rounded-b-2xl md:rounded-bl-none">
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="relative space-y-4">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label htmlFor="contato" className={labelClass}>
@@ -451,12 +522,29 @@ export default function TesteGratis() {
                   </div>
                 </div>
 
+                <div className="absolute h-px w-px overflow-hidden opacity-0" aria-hidden="true">
+                  <label htmlFor="company_website">Website</label>
+                  <input
+                    id="company_website"
+                    name="company_website"
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                  />
+                </div>
+
+                {turnstileSiteKey ? (
+                  <div ref={turnstileRef} />
+                ) : (
+                  <p className="text-sm text-red-600">Verificação indisponível no momento.</p>
+                )}
+
                 {error && <p className="text-sm text-red-600">{error}</p>}
 
                 <div className="flex items-center gap-4 pt-2">
                   <Button
                     type="submit"
-                    disabled={loading}
+                    disabled={loading || !turnstileToken}
                     className="btn gradient px-8 py-3 text-base"
                   >
                     Solicitar teste grátis

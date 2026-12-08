@@ -128,7 +128,10 @@ async function parseJsonResponse<T>(response: Response): Promise<T> {
 export async function submitTesteGratis(data: TesteGratisForm): Promise<TesteGratisResponse> {
   const response = await fetch(`${API_BASE_URL}testegratis`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
     body: JSON.stringify(data),
   });
 
