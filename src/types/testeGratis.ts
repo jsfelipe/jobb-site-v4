@@ -9,6 +9,8 @@ export interface TesteGratisForm {
   qtde_usuarios: number;
   codigo_promocao: string;
   uf_nfe: string;
+  cf_turnstile_response?: string;
+  company_website?: string;
 }
 
 export interface TesteGratisClienteData {
