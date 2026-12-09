@@ -10,7 +10,7 @@ import TesteGratis from './pages/TesteGratis';
 import TesteGratisSucesso from './pages/TesteGratisSucesso';
 import TesteGratisPagamentoSuccess from './pages/TesteGratisPagamentoSuccess';
 import IA from './pages/IA';
-import { JobbChatWidget } from './components/JobbChatWidget';
+import { WhatsAppWidget } from './components/WhatsAppWidget';
 import { SeoHead } from './components/SeoHead';
 
 function ScrollToTop() {
@@ -44,7 +44,7 @@ function App() {
         <Route path="/teste-gratis/pagamentosuccess" element={<TesteGratisPagamentoSuccess />} />
         <Route path="/ia" element={<IA />} />
       </Routes>
-      <JobbChatWidget />
+      <WhatsAppWidget />
     </BrowserRouter>
   );
 }
